@@ -538,6 +538,8 @@ function _cpem_constraints(s; trial = false, endpoint = nothing, retry = false, 
         retry && return nothing
         throw(ArgumentError("CUDA implicit EM constraint residual exceeds tolerance"))
     end
+    # Preserve the first pass's work mask across any extra field checks.
+    trial && return e, b, g, d, r, data[2]
     return e, b, g, d, r
 end
 
@@ -865,7 +867,8 @@ end
 function _cpem_certificate!(s, opening, f, h, c2; trial = false, retry = false)
     pair = all(==(3), s.configuration.n)
     legacy = s.legacy && !iszero(h)
-    _cpem_check!(s, s.fourier, opening, f, h, c2, legacy)
+    digits = trial ? s.work_digits : nothing
+    _cpem_check!(s, s.fourier, opening, f, h, c2, legacy; digits)
     endpoint = iszero(h) && !pair ? nothing : (opening, f, h, c2)
     report = _cpem_constraints(s; trial, endpoint, retry, pair)
     if legacy && report !== nothing
@@ -966,8 +969,10 @@ function _cpem_propose!(s, dt, active, kicks, gain, lines = 0)
         residuals =
             _cpem_certificate!(s, active.fields, active.candidate, h, c2; trial = true, retry)
         residuals === nothing && continue
-        ampere, faraday, gauss, magnetic_divergence, continuity = residuals
-        return (; iterations = i, velocity, ampere, faraday, gauss, magnetic_divergence, continuity)
+        ampere, faraday, gauss, magnetic_divergence, continuity, mask = residuals
+        report =
+            (; iterations = i, velocity, ampere, faraday, gauss, magnetic_divergence, continuity)
+        return report, mask
     end
     throw(ArgumentError("CUDA implicit EM iteration limit"))
 end
@@ -1017,6 +1022,14 @@ function _cpem_stage(s, active, latest, cycle)
     return (; species = rows, bindings, motion)
 end
 
+# One bit covers two adjacent signed digits across all five work channels.
+# Reuse the Yee reader's exact power-of-two offset and empty-span handling.
+function _cpem_work(s, mask::Int64)
+    reversed = iszero(mask) ? 0 : _CYP_BINS - 2trailing_zeros(mask)
+    last = 2 * (64 - leading_zeros(mask))
+    return _ciy_work(s, reversed, last)
+end
+
 function _cpem_advance(s, h; historical = false)
     0x1p-80 <= h <= 0x1p80 ||
         throw(ArgumentError("CUDA implicit EM interval outside the admitted range"))
@@ -1030,7 +1043,7 @@ function _cpem_advance(s, h; historical = false)
     time = _CH._fixed_step_replayed_time(fast, s.n_sub, s.time)
     active = (; s.species, s.motion, s.fields, s.candidate)
     for cycle = 1:s.n_sub
-        latest = _cpem_propose!(s, fast, active, kicks, gain, lines)
+        latest, mask = _cpem_propose!(s, fast, active, kicks, gain, lines)
         vacuum_lines |= lines == 1 || latest.iterations == lines
         stage = _cpem_stage(s, active, latest, cycle)
         if cycle == s.n_sub
@@ -1038,8 +1051,7 @@ function _cpem_advance(s, h; historical = false)
             # Each solve computed all five exact sums on the device. The
             # status check already rejected any invalid work contribution.
             # Only the closing report survives into diagnostics and replay.
-            raw = Array(s.work_digits)
-            work = ntuple(k -> _ciy_digit_sum(raw, k, 5), Val(5))
+            work = _cpem_work(s, mask)
             return (;
                 stage...,
                 vacuum_lines,

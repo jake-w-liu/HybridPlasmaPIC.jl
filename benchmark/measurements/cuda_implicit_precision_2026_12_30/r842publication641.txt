@@ -1,0 +1,16 @@
+[testset] depth=3 seconds=25.2 compile=18.7 name=populations ((0, 1.0),) count 1
+[testset] depth=3 seconds=3.0 compile=2.9 name=populations ((0, 1.0),) count 3
+[testset] depth=3 seconds=2.6 compile=1.0 name=populations ((1, 0.0),) count 1
+[testset] depth=3 seconds=2.7 compile=2.6 name=populations ((1, 2.2250738585072014e-308), (-1, 2.2250738585072014e-308)) count 1
+[testset] depth=3 seconds=2.7 compile=2.6 name=populations ((1, 2.2250738585072014e-308), (-1, 2.2250738585072014e-308)) count 3
+[testset] depth=2 seconds=36.3 compile=27.8 name=Finite spectral velocity midpoints beyond half the Float64 range
+[testset] depth=1 seconds=52.2 compile=28.8 name=device/cuda_implicit_em_large.jl
+[testset] depth=2 seconds=1.6 compile=1.1 name=Gauss and continuity on one Fourier pair
+[testset] depth=2 seconds=19.0 compile=12.5 name=Maxwell bounds with and without a neutral tracer
+[testset] depth=1 seconds=20.7 compile=13.6 name=device/cuda_implicit_em_pairs.jl
+[testset] depth=2 seconds=39.7 compile=22.5 name=Opening validation survives the charge and Fourier kernels
+[testset] depth=1 seconds=43.6 compile=25.6 name=device/cuda_implicit_em_publication.jl
+[testset] depth=0 seconds=117.0 compile=68.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2083   2083  1m57.0s
+exit = 0

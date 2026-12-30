@@ -87,4 +87,71 @@ end
     @test all(iszero, st.latest.work)
 end
 
+@testset "Exact spectral work across the occupied signed bins" begin
+    st = plasma(Float64, CIC())
+    X._ces_scope(st) do
+        w = st.fourier
+        fill!(w.input, 0)
+        n = prod(st.g.n)
+        words = zeros(Int64, length(st.work_digits))
+        function verify()
+            copyto!(st.work_digits, words)
+            fill!(st.status, 0)
+            X._ch_enqueue!(
+                st,
+                "implicit EM work mask",
+                X._cpem_derivatives!,
+                n,
+                w.output,
+                w.input,
+                st.g.k,
+                Val(false),
+                st.work_digits,
+            )
+            record = Array(st.status)
+            @test iszero(record[1])
+            first = findfirst(!iszero, words)
+            last = findlast(!iszero, words)
+            mask = record[2]
+            if first === nothing
+                @test iszero(mask)
+            else
+                @test trailing_zeros(mask) == (first - 1) ÷ 10
+                @test 63 - leading_zeros(mask) == (last - 1) ÷ 10
+            end
+            expected = ntuple(k -> X._ciy_digit_sum(words, k, 5), 5)
+            @test X._cpem_work(st, mask) == expected
+        end
+        verify()
+        for j in eachindex(words)
+            words[j] = isodd(j) ? -17 : 29
+            verify()
+            words[j] = 0
+        end
+        words[1] = words[end] = 1
+        verify()
+        fill!(words, -5)
+        verify()
+        # Large opposing digits cancel only after the carry.
+        fill!(words, 0)
+        words[110] = 1 << 24
+        words[115] = -1
+        verify()
+        fill!(st.status, 0)
+        copyto!(st.status, 1, Int64[4, 17, 2], 1, 3)
+        X._ch_enqueue!(
+            st,
+            "implicit EM existing error",
+            X._cpem_derivatives!,
+            n,
+            w.output,
+            w.input,
+            st.g.k,
+            Val(false),
+            st.work_digits,
+        )
+        @test Array(st.status)[1:3] == [4, 17, 2]
+    end
+end
+
 end

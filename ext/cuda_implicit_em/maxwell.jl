@@ -609,9 +609,19 @@ end
 # Evaluate Maxwell and continuity independently of the elimination.
 # Form the curls from a fresh transform of the stored endpoints.
 # The particles also check the rounded midpoint used by the predictor.
-function _cpem_derivatives!(status, output, input, wave, ::Val{Lines}, count) where {Lines}
+function _cpem_derivatives!(status, output, input, wave, ::Val{Lines}, digits, count) where {Lines}
     i = _ch_index()
     if i <= count
+        # Both work kernels finished on this stream. On success the index
+        # word is idle. No error can be raised by this kernel, and a later
+        # failure writes its own index after all mask updates finish.
+        if digits !== nothing && i <= length(digits) && iszero(@inbounds(status[1]))
+            mask = Int64(0)
+            @inbounds for j = i:count:length(digits)
+                iszero(digits[j]) || (mask |= Int64(1) << ((j - 1) ÷ 10))
+            end
+            iszero(mask) || CUDA.atomic_or!(pointer(status, 2), mask)
+        end
         k = _cpem_wave(wave, i)
         if Lines
             @inbounds for d = 1:6
@@ -947,6 +957,7 @@ function _cpem_line_curls!(s, w, fields, count)
         w.input,
         s.g.k,
         Val(true),
+        nothing,
     )
     LinearAlgebra.mul!(w.output, w.inverse, w.output)
     return nothing
@@ -974,7 +985,7 @@ function _cpem_vacuum_step!(s, w, opening, f, h, c2, screen, pair)
     return nothing
 end
 
-function _cpem_check!(s, w, opening, f, h, c2, legacy = false; line_curls = false)
+function _cpem_check!(s, w, opening, f, h, c2, legacy = false; line_curls = false, digits = nothing)
     count = length(f.rho)
     if line_curls
         fields = (opening.E..., opening.B..., f.E..., f.B...)
@@ -996,6 +1007,7 @@ function _cpem_check!(s, w, opening, f, h, c2, legacy = false; line_curls = fals
             w.input,
             s.g.k,
             Val(false),
+            digits,
         )
         LinearAlgebra.mul!(w.output, w.inverse, w.output)
     end

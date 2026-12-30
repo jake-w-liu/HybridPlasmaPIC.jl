@@ -1,0 +1,2 @@
+Validated masks and all five exact sums on 5250 sparse arrays plus seven empty arrays
+exit = 0

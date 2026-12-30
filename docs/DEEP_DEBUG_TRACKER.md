@@ -3206,6 +3206,13 @@ of the coordinate before writing any component. The [shared arithmetic](../bench
 passed 1,756 Julia host checks. The [physical Metal test](../test/device/metal_particles.jl)
 remains open.
 
+The [closing work buffer](../benchmark/measurements/cuda_implicit_precision_2026_12_30/README.md#closing-work-transfers)
+now transfers only occupied digit pairs and the intervening span.
+Measured total host traffic fell by 68.5% to 90.7% without more
+kernel launches. Both CUDA releases passed 220 baseline and 260
+comparison assertions plus 2,083 in the three device files each.
+The timing changes went in both directions.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

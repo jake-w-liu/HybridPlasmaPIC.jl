@@ -327,6 +327,12 @@ For multiple substeps the device checks all five work sums on
 every solve. Only [the closing bins](../benchmark/measurements/implicit_clouds_2026_12_29/gauss/device/lines/substeps/transfers/README.md)
 return to the host. Four substeps took 4,544 bytes in Float32 and
 4,904 bytes in Float64 on both measured meshes, saving 10,800 bytes.
+A 45-bit mask now marks occupied pairs of digits across all five sums.
+It shares the trial status download. Only the span from the lowest
+to highest occupied pair crosses to the host. If all digits vanish,
+there is no work download. In [matched oscillator runs](../benchmark/measurements/cuda_implicit_precision_2026_12_30/README.md#closing-work-transfers),
+the total transfer fell to 456 and 600 bytes at one substep, or
+1,104 and 1,544 bytes at four, in Float32 and Float64 respectively.
 A host snapshot additionally copies the particle and field state.
 
 Use `save_checkpoint(path, st)` or `archive_run(path, st; rng_seed=17)`.
