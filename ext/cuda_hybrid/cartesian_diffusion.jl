@@ -63,10 +63,95 @@ function _cx_bound(st, h, r)
     return r
 end
 
+# The velocity, B and reciprocal density are live together just before
+# RK4. The four FFT arrays are idle, so two pairs of complex planes can
+# alternate partial maxima. Only the final small vector crosses to host.
+function _cx_maxima!(out, decision, source, velocity, field, count)
+    T = eltype(decision)
+    lane = Int(CUDA.threadIdx().x)
+    i = _ch_index()
+    tile = CUDA.CuStaticSharedArray(T, (_CH_EXTENT_TILE, 3))
+    @inbounds begin
+        v = b = q = zero(T)
+        if i <= count
+            if velocity === nothing
+                pair = source[1][i]
+                v, b, q = real(pair), imag(pair), real(source[2][i])
+            else
+                for j = 1:3
+                    v = max(v, abs(velocity[j][i]))
+                    b = max(b, abs(field[j][i]))
+                end
+                q = source[i]
+                # Make an invalid sample dominate the reduction, including
+                # when the other blocks are finite and positive.
+                if !(isfinite(v) && isfinite(b) && isfinite(q) && q > 0)
+                    q = T(Inf)
+                end
+            end
+        end
+        tile[lane, 1], tile[lane, 2], tile[lane, 3] = v, b, q
+        width = _CH_EXTENT_TILE ÷ 2
+        while width > 0
+            CUDA.sync_threads()
+            if lane <= width
+                for j = 1:3
+                    tile[lane, j] = max(tile[lane, j], tile[lane+width, j])
+                end
+            end
+            width ÷= 2
+        end
+        if lane == 1
+            if count <= _CH_EXTENT_TILE
+                decision[1], decision[2], decision[3], decision[4] =
+                    tile[1, 1], tile[1, 2], tile[1, 3], zero(T)
+            else
+                block = Int(CUDA.blockIdx().x)
+                out[1][block] = complex(tile[1, 1], tile[1, 2])
+                out[2][block] = complex(tile[1, 3])
+            end
+        end
+    end
+    return nothing
+end
+
+function _cx_maxima(fft, velocity, field, ninv)
+    n = length(ninv)
+    a = (fft.inputs[1], fft.inputs[2])
+    b = (fft.inputs[3], fft.accumulator)
+    blocks = cld(n, _CH_EXTENT_TILE)
+    CUDA.@cuda fastmath = false threads = _CH_EXTENT_TILE blocks = blocks _cx_maxima!(
+        a,
+        fft.decision,
+        ninv,
+        velocity,
+        field,
+        n,
+    )
+    while blocks > 1
+        n = blocks
+        blocks = cld(n, _CH_EXTENT_TILE)
+        CUDA.@cuda fastmath = false threads = _CH_EXTENT_TILE blocks = blocks _cx_maxima!(
+            b,
+            fft.decision,
+            a,
+            nothing,
+            nothing,
+            n,
+        )
+        a, b = b, a
+    end
+    values = Array(fft.decision)
+    return (
+        speed = Float64(values[1]),
+        field = Float64(values[2]),
+        inverse_density = Float64(values[3]),
+    )
+end
+
 function _cx_frozen_rates(st, B, h, velocity = st.work.frozen_ui)
     _cx_diffusive(st.configuration) || return nothing
-    peak(v) = Float64(maximum(a -> maximum(abs, a), v))
-    r = (speed = peak(velocity), field = peak(B), inverse_density = Float64(maximum(st.work.ninv)))
+    r = _cx_maxima(st.fourier, velocity, B, st.work.ninv)
     return _cx_bound(st, h, r)
 end
 

@@ -1,0 +1,27 @@
+[testset] depth=2 seconds=45.5 compile=31.9 name=Ohmic helical decay, heat, force and restart (8,) Float32
+[testset] depth=2 seconds=37.1 compile=24.8 name=Ohmic helical decay, heat, force and restart (8, 2) Float32
+[testset] depth=2 seconds=39.0 compile=26.2 name=Ohmic helical decay, heat, force and restart (8, 2, 2) Float64
+[testset] depth=2 seconds=4.3 compile=3.8 name=Late pressure rejection and changed-count continuation Float32
+[testset] depth=2 seconds=19.7 compile=11.1 name=Late pressure rejection and changed-count continuation Float64
+[testset] depth=2 seconds=2.1 compile=1.9 name=Balanced pressure retains the Ohmic field Float32
+[testset] depth=2 seconds=11.0 compile=6.8 name=Balanced pressure retains the Ohmic field Float64
+[testset] depth=2 seconds=1.0 compile=0.1 name=Accumulated Joule work Float32
+[testset] depth=2 seconds=1.0 compile=0.1 name=Accumulated Joule work Float64
+[testset] depth=2 seconds=1.5 compile=1.0 name=Finite kick beneath the resistive field Float32
+[testset] depth=2 seconds=5.8 compile=2.4 name=Finite kick beneath the resistive field Float64
+[testset] depth=3 seconds=2.9 compile=2.7 name=Reinitialize a pre-recoil record Float32
+[testset] depth=3 seconds=4.0 compile=2.9 name=Reinitialize a pre-recoil record Float64
+[testset] depth=2 seconds=9.1 compile=6.6 name=Carry and force policy
+[testset] depth=3 seconds=1.1 compile=0.6 name=Transverse Hall balance Float32 0 true
+[testset] depth=3 seconds=1.1 compile=0.6 name=Transverse Hall balance Float64 0 true
+[testset] depth=2 seconds=3.2 compile=1.8 name=Hall balance
+[testset] depth=3 seconds=7.6 compile=5.9 name=Weak prescribed force Float32
+[testset] depth=3 seconds=8.2 compile=6.3 name=Weak prescribed force Float64
+[testset] depth=2 seconds=17.8 compile=13.3 name=Weak forces and constant transverse backgrounds
+[testset] depth=2 seconds=2.2 compile=1.3 name=Frozen magnetic maxima Float32
+[testset] depth=2 seconds=1.5 compile=0.9 name=Frozen magnetic maxima Float64
+[testset] depth=1 seconds=217.9 compile=138.5 name=device/cuda_cartesian_transport.jl
+[testset] depth=0 seconds=218.3 compile=138.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  643    643  3m38.3s
+exit = 0

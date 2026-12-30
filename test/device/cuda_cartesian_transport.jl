@@ -798,3 +798,35 @@ end
         end
     end
 end
+
+@testset "Frozen magnetic maxima $T" for T in (Float32, Float64)
+    for n in ((1,), (255,), (256,), (257,), (255, 257), (256, 256), (65537,), (67, 19, 77))
+        buf() = device(fill(complex(T(NaN)), n))
+        fft = (
+            inputs = ntuple(_ -> buf(), 3),
+            accumulator = buf(),
+            decision = device(fill(T(NaN), 4)),
+        )
+        v = ntuple(_ -> zeros(T, n), 3)
+        b = ntuple(_ -> zeros(T, n), 3)
+        q = ones(T, n)
+        for j = 1:3
+            v[j][max(1, length(q) - j + 1)] = -T(j) / 4
+            b[j][min(j, length(q))] = T(4 - j)
+        end
+        q[end] = T(2)
+        v[1][end] = -T(5)
+        b[3][cld(length(q), 2)] = -T(7)
+        x, y, z = map(device, v), map(device, b), device(q)
+        @test K._cx_maxima(fft, x, y, z) === (speed = 5.0, field = 7.0, inverse_density = 2.0)
+        fill!(x[1], -zero(T))
+        fill!(y[3], zero(T))
+        @test K._cx_maxima(fft, x, y, z) === (speed = 0.75, field = 3.0, inverse_density = 2.0)
+        fill!(x[1], T(NaN))
+        @test !isfinite(K._cx_maxima(fft, x, y, z).inverse_density)
+        fill!(x[1], zero(T))
+        q[1] = zero(T)
+        copyto!(z, q)
+        @test !isfinite(K._cx_maxima(fft, x, y, z).inverse_density)
+    end
+end

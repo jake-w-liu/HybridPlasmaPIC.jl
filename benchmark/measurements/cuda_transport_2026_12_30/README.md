@@ -95,3 +95,7 @@ writers used `2d567c74` with the driver and `historical` in place of
 step, excluding process metadata. For independent reductions run
 `python -B` on each of analytic.py, discrete.py, temporal.py, controls.py
 and sampling.py in [oracle](oracle). Sampling requires NumPy.
+
+[Stability check measurements](rates/README.md) compare the seven
+component reductions with the fused GPU reduction on two grids and
+both precisions. The paired times cover only the frozen magnetic bounds.

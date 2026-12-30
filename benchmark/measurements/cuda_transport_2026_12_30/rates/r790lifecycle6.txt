@@ -1,0 +1,26 @@
+[testset] depth=2 seconds=49.9 compile=38.6 name=Ohmic helical decay, heat, force and restart (8,) Float32
+[testset] depth=2 seconds=29.6 compile=19.2 name=Ohmic helical decay, heat, force and restart (8, 2) Float32
+[testset] depth=2 seconds=32.1 compile=20.8 name=Ohmic helical decay, heat, force and restart (8, 2, 2) Float64
+[testset] depth=2 seconds=4.4 compile=4.0 name=Late pressure rejection and changed-count continuation Float32
+[testset] depth=2 seconds=15.5 compile=8.3 name=Late pressure rejection and changed-count continuation Float64
+[testset] depth=2 seconds=1.9 compile=1.7 name=Balanced pressure retains the Ohmic field Float32
+[testset] depth=2 seconds=8.9 compile=5.2 name=Balanced pressure retains the Ohmic field Float64
+[testset] depth=2 seconds=1.0 compile=0.1 name=Accumulated Joule work Float32
+[testset] depth=2 seconds=1.4 compile=0.8 name=Finite kick beneath the resistive field Float32
+[testset] depth=2 seconds=4.4 compile=1.3 name=Finite kick beneath the resistive field Float64
+[testset] depth=3 seconds=2.8 compile=2.5 name=Reinitialize a pre-recoil record Float32
+[testset] depth=3 seconds=3.9 compile=2.8 name=Reinitialize a pre-recoil record Float64
+[testset] depth=2 seconds=8.7 compile=6.0 name=Carry and force policy
+[testset] depth=3 seconds=1.1 compile=0.7 name=Transverse Hall balance Float32 0 true
+[testset] depth=3 seconds=1.0 compile=0.7 name=Transverse Hall balance Float64 0 true
+[testset] depth=2 seconds=3.0 compile=1.8 name=Hall balance
+[testset] depth=3 seconds=6.9 compile=5.3 name=Weak prescribed force Float32
+[testset] depth=3 seconds=8.2 compile=6.1 name=Weak prescribed force Float64
+[testset] depth=2 seconds=16.6 compile=12.5 name=Weak forces and constant transverse backgrounds
+[testset] depth=2 seconds=1.9 compile=1.2 name=Frozen magnetic maxima Float32
+[testset] depth=2 seconds=1.4 compile=0.9 name=Frozen magnetic maxima Float64
+[testset] depth=1 seconds=242.1 compile=150.3 name=device/cuda_cartesian_transport.jl
+[testset] depth=0 seconds=242.5 compile=150.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  643    643  4m02.5s
+exit = 0
