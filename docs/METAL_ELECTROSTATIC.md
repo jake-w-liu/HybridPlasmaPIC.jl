@@ -330,6 +330,10 @@ source failures, and a failed step publishes nothing. `step!(st; dt=0)` only
 validates the ready state. Restore accepts changed particle counts. The
 fixed-inventory configurations also allow explicit reinitialization.
 
+The stepper retains the original ordered population objects. Replacing a
+population in `st.species` fails validation even if it shares every device
+array with the original. Restoring the original object allows a retry.
+
 A successful step swaps live arrays with scratch, so fetch particle and field
 arrays again after stepping. During stepping the bath transfers four reduced
 Float32 values per population. Coulomb transfers those plus two UInt32 counts

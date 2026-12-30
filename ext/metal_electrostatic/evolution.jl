@@ -30,6 +30,7 @@ mutable struct _ResidentMetalES{C,D,S<:_MESShape} <: _MES.MetalElectrostaticStep
     const device::D
     const shape::S
     const species::Vector{_MESParticle}
+    const owners::Tuple{Vararg{_MESParticle}}
     counts::Vector{Int}
     binding::Vector{_MESBinding}
     fields::_MetalESFields
@@ -167,13 +168,15 @@ function _mes_storage(st, species; bound = true)
     st.configuration.shape === _mes_shape_tag(st.shape) &&
         st.configuration.source_policy === _mes_source_policy(st.shape) ||
         throw(ArgumentError("Metal electrostatic shape differs from its configured binding"))
-    species isa AbstractVector && axes(species, 1) == Base.OneTo(length(st.species)) ||
+    species isa AbstractVector &&
+        axes(species, 1) == Base.OneTo(length(st.species)) == Base.OneTo(length(st.owners)) ||
         throw(ArgumentError("Metal electrostatic requires its original ordered populations"))
     all(
         length(a) == length(st.species) for a in (st.counts, st.binding, st.previous_vx, st.motion)
     ) || throw(ArgumentError("Metal electrostatic workspace and population layouts differ"))
     for (i, ps) in enumerate(species)
         ps === st.species[i] &&
+            ps === st.owners[i] &&
             ps isa _MESParticle &&
             isequal((ps.q, ps.m), st.configuration.species[i]) || throw(
             ArgumentError(
@@ -383,6 +386,7 @@ function _MES.metal_electrostatic_stepper(
         dev,
         shape,
         owners,
+        Tuple(owners),
         counts,
         [_mes_binding(ps) for ps in owners],
         _mes_fields(count),
@@ -554,7 +558,7 @@ end
 
 function _mes_commit!(st, prepared)
     # Every queued operation and all shape/allocation checks have completed.
-    for (ps, leaves) in zip(st.species, prepared.binding)
+    for (ps, leaves) in zip(st.owners, prepared.binding)
         ps.x = (leaves[1],)
         ps.v = (leaves[2], leaves[3], leaves[4])
         ps.weight, ps.id, ps.tag = leaves[5], leaves[6], leaves[7]

@@ -35,6 +35,7 @@ mutable struct _ResidentMetalHybrid{C,D,W,R} <: _MES.MetalHybridStepper
     const shape::Union{_MES.CIC,_MES.TSC}
     const device::D
     const species::Vector{_MESParticle}
+    const owners::Tuple{Vararg{_MESParticle}}
     const fft::_MetalHybridFFT
     const work::W
     const tableau::R
@@ -150,9 +151,10 @@ function _mhy_storage(st, species; bound = true)
     length(st.motion) == length(st.binding) == length(species) ||
         throw(ArgumentError("$_MHY_CONTEXT particle workspace inventory differs"))
     for (i, ps) in enumerate(species)
-        ps === st.species[i] && isequal((ps.q, ps.m), cfg.species[i]) || throw(
-            ArgumentError("$_MHY_CONTEXT population object, order or original factors changed"),
-        )
+        ps === st.species[i] && ps === st.owners[i] && isequal((ps.q, ps.m), cfg.species[i]) ||
+            throw(
+                ArgumentError("$_MHY_CONTEXT population object, order or original factors changed"),
+            )
         count = length(ps.weight)
         count <= _MES_PARTICLE_LIMIT ||
             throw(ArgumentError("$_MHY_CONTEXT particle count exceeds its index range"))
@@ -477,6 +479,7 @@ function _MES.metal_hybrid_stepper(
             shape,
             dev,
             owners,
+            Tuple(owners),
             fft,
             work,
             tableau,
@@ -672,7 +675,7 @@ function _mhy_validate_fields!(st, fields)
 end
 
 function _mhy_publish!(st, fields, binding, motion, time, step, last_dt, time_before)
-    for (ps, leaves) in zip(st.species, binding)
+    for (ps, leaves) in zip(st.owners, binding)
         ps.x = (leaves[1],)
         ps.v = (leaves[2], leaves[3], leaves[4])
         ps.weight, ps.id, ps.tag = leaves[5], leaves[6], leaves[7]

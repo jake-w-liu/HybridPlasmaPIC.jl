@@ -3191,6 +3191,14 @@ case preserves the finite velocity and also supports a finite
 nonzero kinetic change. Both physical CUDA versions went from
 six category 8 errors to 3,150 passes per release in the two files.
 
+Both explicit Metal steppers kept the ordered particle objects only
+in a mutable vector. Replacing a member by another object sharing all
+seven arrays passed the old identity check. Validation and publication
+now use immutable owner tuples. The [device regression](../test/device/metal_explicit_owners.jl)
+covers default and explicit populations, restore and file preservation.
+Julia 1.13.6 parsed the changed files and JuliaFormatter converged.
+The required Apple GPU run remains open.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

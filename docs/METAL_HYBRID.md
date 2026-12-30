@@ -44,6 +44,10 @@ Admission rules:
   The axial component must be constant. `nothing` gives zero fields.
 - `NB` is the positive number of magnetic RK4 subcycles per ion step.
 
+The stepper retains the original ordered population objects. Replacing a
+population in `st.species` fails validation even if it shares every device
+array with the original. Restoring the original object allows a retry.
+
 The constructor returns a ready state. `init!(state)` resets the clock and
 treats the current particle velocities as integer-time values. A successful
 step swaps position, velocity and field storage with scratch, so fetch those
