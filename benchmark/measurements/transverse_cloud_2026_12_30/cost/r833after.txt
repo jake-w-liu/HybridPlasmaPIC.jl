@@ -1,0 +1,3 @@
+Test Summary:                                               | Pass  Total   Time
+Remesh records keep the tree of the preceding physical step |   17     17  29.6s
+exit = 0

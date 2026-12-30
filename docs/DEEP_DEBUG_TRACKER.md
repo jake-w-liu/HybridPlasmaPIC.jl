@@ -3150,6 +3150,12 @@ from 167.56 to 65.36 MB. The registered geometry and adaptation run
 passed 1,658 assertions and the earlier checkpoint and diagnostic
 matched across all ten trials.
 
+After a regrid, [immutable dimensions and refinement addresses](../benchmark/measurements/transverse_cloud_2026_12_30/cost/README.md#retaining-the-previous-mesh-dimensions)
+avoid constructing the preceding hierarchy on each call. A first
+same-clock remesh must name the preceding physical tree even if
+another tree has the same counts. A public test went from eight
+failures to 17 passes. The two adaptive suites passed 471 checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

@@ -385,14 +385,7 @@ function _camr_trace(corners, rows, lower, upper, x)
     return rows[corners[index]]
 end
 
-function _camr_layout(
-    n::NTuple{D,Int},
-    L::NTuple{D,T},
-    specs::Vector{Tuple{Int,NTuple{D,Int}}},
-    denominators::Vector{NTuple{D,Int}},
-    periodic_axes::NTuple{D,Bool},
-    neumann_axes::NTuple{D,Bool},
-) where {D,T}
+function _camr_leaf_addresses(n::NTuple{D,Int}, specs::Vector{Tuple{Int,NTuple{D,Int}}}) where {D}
     refined = Dict{Tuple{Int,NTuple{D,Int}},Int}(a => k + 1 for (k, a) in enumerate(specs))
     patchcells = Vector{Vector{Tuple{Int,NTuple{D,Int}}}}()
     push!(patchcells, [(0, I) for I in _camr_indices(n)])
@@ -408,6 +401,18 @@ function _camr_layout(
         end
     end
     Base.checked_add(total, 1)
+    return refined, patchcells, addresses
+end
+
+function _camr_layout(
+    n::NTuple{D,Int},
+    L::NTuple{D,T},
+    specs::Vector{Tuple{Int,NTuple{D,Int}}},
+    denominators::Vector{NTuple{D,Int}},
+    periodic_axes::NTuple{D,Bool},
+    neumann_axes::NTuple{D,Bool},
+) where {D,T}
+    refined, patchcells, addresses = _camr_leaf_addresses(n, specs)
     # In each axis the exact lower bound is a positive constant times
     # the index on the finest lattice. Its denominator already fits Int.
     depth = length(denominators) - 1

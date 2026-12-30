@@ -63,6 +63,34 @@ struct _ACEElectrodeProgram{N,T}
     corners::Tuple{Vararg{NTuple{N,T}}}
 end
 
+# The shape checked at the last regrid or restore. Only immutable logical
+# data survive. Do not retain the previous mesh or its validation copy.
+struct _AcePreviousShape{D,T}
+    nbase::NTuple{D,Int}
+    L::NTuple{D,T}
+    periodic::NTuple{D,Bool}
+    neumann::NTuple{D,Bool}
+    refinements::Tuple{Vararg{Tuple{Int,NTuple{D,Int}}}}
+    leaves::Int
+    dofs::Int
+end
+
+_ace_previous_shape(mesh, ::Nothing) = nothing
+function _ace_previous_shape(
+    mesh::CartesianAMRHierarchy{D,T},
+    r::AdaptiveCompositeESRegridReport{D,T},
+) where {D,T}
+    return _AcePreviousShape{D,T}(
+        mesh.nbase,
+        mesh.L,
+        mesh.periodic_axes,
+        mesh.neumann_axes,
+        r.before_refinements,
+        r.before_leaves,
+        r.before_dofs,
+    )
+end
+
 mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B,F}
     mesh::CartesianAMRHierarchy{D,T}
     phi::Vector{T}
@@ -97,6 +125,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     _configuration::NamedTuple
     _state::Union{Nothing,_AdaptiveCompositePhysical{D,T}}
     _history::Union{Nothing,NamedTuple}
+    _previous_shape::Union{Nothing,_AcePreviousShape{D,T}}
     _regrid_witness::Union{Nothing,NamedTuple}
     _boundary_series::Union{Nothing,NamedTuple}
     _electrode_transition::Union{Nothing,NamedTuple}
@@ -183,6 +212,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
             _configuration,
             _state,
             _history,
+            nothing,
             nothing,
             nothing,
             nothing,
@@ -1276,6 +1306,7 @@ function _ace_phase_check(
     phase;
     source = nothing,
     prior_source = nothing,
+    previous_shape = st._previous_shape,
     flux = st.neumann_flux,
     corners = st.electrode_corners,
     material_regions = get(st._configuration, :dielectric_regions, nothing),
@@ -1425,8 +1456,17 @@ function _ace_phase_check(
         phase.last_regrid_report === nothing && iszero(phase.mesh_work) && origin ||
             throw(ArgumentError("unregridded adaptive composite has mesh accounting/origin"))
     else
-        _ace_regrid_report_check(st, state, phase, flux)
+        _ace_regrid_report_check(st, state, phase, flux, previous_shape)
         witness === nothing || _ace_regrid_witness_phase(witness, state, phase)
+        # A physical step finishing at the first regrid ran on the old tree.
+        # Later regrids at this same clock can have different predecessors.
+        r = phase.last_regrid_report
+        if r.regrid == 1 && r.step == n
+            retained = _ace_retained_history(phase, history)
+            retained === nothing ||
+                retained.state.refinements === r.before_refinements ||
+                throw(ArgumentError("adaptive composite historical regrid source topology differs"))
+        end
     end
     _ace_electrode_program_phase(st, phase, history, flux, corners)
     return nothing
@@ -1487,6 +1527,7 @@ function _ace_publish!(
     counts::Vector{Int},
     history,
     phase,
+    previous_shape = st._previous_shape,
 ) where {D,T}
     st.mesh, st.phi, st._state = state.mesh, phi, state
     st._owners, st._components, st._counts, st._history = owners, components, counts, history
@@ -1501,6 +1542,7 @@ function _ace_publish!(
         get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
     st._electrode_regrid_offset = get(phase, :electrode_regrid_offset, zero(_CompositeQ))
     st._harmonic_work = get(phase, :harmonic_work, zero(_CompositeQ))
+    st._previous_shape = phase.last_regrid_report === nothing ? nothing : previous_shape
     st._regrid_witness = get(phase, :regrid_witness, nothing)
     st._boundary_series = _ace_series(phase)
     st._electrode_transition = get(phase, :electrode_transition, nothing)
@@ -2466,11 +2508,57 @@ function set_electrostatic_boundary_profiles!(
     end
 end
 
+function _ace_check_before_material(st, before, series)
+    if series !== nothing && _ace_material_series(series)
+        witness = series.regrid
+        witness isa NamedTuple ||
+            throw(ArgumentError("adaptive composite material regrid lacks its original profile"))
+        _ace_material_from_record(
+            before,
+            witness.material;
+            vacuum = _ace_profile_allows_vacuum(series),
+        )
+    else
+        _acq_material_coefficients(before, st._material)
+    end
+    return nothing
+end
+
+function _ace_before_counts(st, r, series, shape)
+    mesh = st.mesh
+    if r.before_refinements === mesh.refinements
+        # A new regrid still owns the validated old mesh until publication.
+        before = mesh
+    elseif shape !== nothing
+        # Only a prospective regrid (above) or restore (shape == nothing)
+        # can replace the previous tree, even if the counts would agree.
+        shape.nbase === mesh.nbase &&
+            shape.L === mesh.L &&
+            shape.periodic === mesh.periodic_axes &&
+            shape.neumann === mesh.neumann_axes &&
+            shape.refinements === r.before_refinements ||
+            throw(ArgumentError("adaptive composite regrid topology receipt differs"))
+        if st._material !== nothing || _ace_material_series(series)
+            cells = _acq_material_cells(shape.nbase, shape.refinements)
+            _ace_check_before_material(st, cells, series)
+        end
+        return shape.leaves, shape.dofs
+    else
+        # A different incoming topology must pass the complete physical checks.
+        before = _camr_rebuild(mesh, r.before_refinements)
+        r.before_refinements === before.refinements ||
+            throw(ArgumentError("adaptive composite regrid topology receipt differs"))
+    end
+    _ace_check_before_material(st, before, series)
+    return length(before.addresses), length(before.free)
+end
+
 function _ace_regrid_report_check(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     state,
     phase,
     flux = st.neumann_flux,
+    previous_shape = st._previous_shape,
 ) where {D,T}
     r = phase.last_regrid_report
     r isa AdaptiveCompositeESRegridReport{D,T} &&
@@ -2491,22 +2579,10 @@ function _ace_regrid_report_check(
             throw(ArgumentError("adaptive composite regrid receipt precedes another mesh or clock"))
     end
     regrid_flux = series === nothing ? flux : series.regrid.flux
-    before = _camr_rebuild(st.mesh, r.before_refinements)
-    if series !== nothing && _ace_material_series(series)
-        witness = series.regrid
-        witness isa NamedTuple ||
-            throw(ArgumentError("adaptive composite material regrid lacks its original profile"))
-        _ace_material_from_record(
-            before,
-            witness.material;
-            vacuum = _ace_profile_allows_vacuum(series),
-        )
-    else
-        _acq_material_coefficients(before, st._material)
-    end
-    r.before_leaves == length(before.addresses) &&
+    leaves, dofs = _ace_before_counts(st, r, series, previous_shape)
+    r.before_leaves == leaves &&
         r.after_leaves == length(state.mesh.addresses) &&
-        r.before_dofs == length(before.free) &&
+        r.before_dofs == dofs &&
         r.after_dofs == length(state.mesh.free) &&
         !isequal(r.before_refinements, r.after_refinements) ||
         throw(ArgumentError("adaptive composite regrid topology receipt differs"))
@@ -2687,7 +2763,18 @@ function _ace_regrid!(
     _ace_physical_values(st, state, newsource)
     _ace_phase_check(st, state, history, phase)
     _ace_prepared(st, state, species, phi, history; series, regrid_witness)
-    return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, history, phase)
+    shape = _ace_previous_shape(st.mesh, report)
+    return _ace_publish!(
+        st,
+        state,
+        phi,
+        st._owners,
+        st._components,
+        st._counts,
+        history,
+        phase,
+        shape,
+    )
 end
 function regrid!(st::AdaptiveCompositeElectrostaticPIC, species::AbstractVector, mesh)
     _ace_acquire(st)

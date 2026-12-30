@@ -94,7 +94,11 @@ const _AceMaterialRecord{D} = Union{
     Vector{Pair{Tuple{Int,NTuple{D,Int}},_AcqPermittivityTensor{D}}},
 }
 
-function _ace_material_from_record(mesh::CartesianAMRHierarchy{D}, record; vacuum = false) where {D}
+function _ace_material_from_record(
+    mesh::Union{CartesianAMRHierarchy{D},_AcqMaterialCells{D}},
+    record;
+    vacuum = false,
+) where {D}
     record === nothing && vacuum && return nothing
     record isa _AceMaterialRecord{D} &&
         !isempty(record) &&

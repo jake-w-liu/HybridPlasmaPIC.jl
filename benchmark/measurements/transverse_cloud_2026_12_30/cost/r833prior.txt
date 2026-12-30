@@ -1,0 +1,157 @@
+Remesh records keep the tree of the preceding physical step: Test Failed at <scratch>\r833retained.jl:41
+  Expression: load_checkpoint!(dest, observers, damaged)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\r833retained.jl:41
+   [3] mktempdir(fn::var"#3#4", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r833retained.jl:21
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r833retained.jl:21 [inlined]
+
+Remesh records keep the tree of the preceding physical step: Test Failed at <scratch>\r833retained.jl:42
+  Expression: iszero(dest.step) && iszero(dest.regrid_count)
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r833retained.jl:42
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [3] mktempdir(fn::var"#3#4", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r833retained.jl:21
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r833retained.jl:21 [inlined]
+
+Remesh records keep the tree of the preceding physical step: Test Failed at <scratch>\r833retained.jl:43
+  Expression: dest.mesh.refinements == initial && ((observers[1]).x[1])[1] == 0.25
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r833retained.jl:43
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [3] mktempdir(fn::var"#3#4", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r833retained.jl:21
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r833retained.jl:21 [inlined]
+
+Remesh records keep the tree of the preceding physical step: Test Failed at <scratch>\r833retained.jl:49
+  Expression: step!(dest, observers, 0)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\r833retained.jl:49
+   [3] mktempdir(fn::var"#3#4", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r833retained.jl:21
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r833retained.jl:21 [inlined]
+
+Remesh records keep the tree of the preceding physical step: Test Failed at <scratch>\r833retained.jl:41
+  Expression: load_checkpoint!(dest, observers, damaged)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\r833retained.jl:41
+   [3] mktempdir(fn::var"#3#4", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r833retained.jl:21
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r833retained.jl:21 [inlined]
+
+Remesh records keep the tree of the preceding physical step: Test Failed at <scratch>\r833retained.jl:42
+  Expression: iszero(dest.step) && iszero(dest.regrid_count)
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r833retained.jl:42
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [3] mktempdir(fn::var"#3#4", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r833retained.jl:21
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r833retained.jl:21 [inlined]
+
+Remesh records keep the tree of the preceding physical step: Test Failed at <scratch>\r833retained.jl:43
+  Expression: dest.mesh.refinements == initial && ((observers[1]).x[1])[1] == 0.25
+  Stacktrace:
+   [1] top-level scope
+     @ <scratch>\r833retained.jl:43
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [3] mktempdir(fn::var"#3#4", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r833retained.jl:21
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r833retained.jl:21 [inlined]
+
+Remesh records keep the tree of the preceding physical step: Test Failed at <scratch>\r833retained.jl:49
+  Expression: step!(dest, observers, 0)
+    Expected: ArgumentError
+  No exception thrown
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ <scratch>\r833retained.jl:49
+   [3] mktempdir(fn::var"#3#4", parent::String; prefix::String)
+     @ Base.Filesystem .\file.jl:987
+   [4] mktempdir(fn::Function, parent::String)
+     @ Base.Filesystem .\file.jl:983
+   [5] top-level scope
+     @ <scratch>\r833retained.jl:21
+   [6] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.6+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [7] macro expansion
+     @ <scratch>\r833retained.jl:21 [inlined]
+Test Summary:                                               | Pass  Fail  Total   Time
+Remesh records keep the tree of the preceding physical step |    9     8     17  34.0s
+RNG of the outermost testset: Random.Xoshiro(0x61e29c55ad93315d, 0x0f1c84cafa4851e0, 0x0969691f0ed7291b, 0xe6fc39d55185c231, 0x0f2ccd27214843db)
+ERROR: LoadError: Some tests did not pass: 9 passed, 8 failed, 0 errored, 0 broken.
+in expression starting at <scratch>\r833retained.jl:20
+exit = 1

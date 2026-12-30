@@ -129,6 +129,26 @@ end
     )
 end
 
+@testset "Equal-size meshes cannot replace the preceding physical tree" begin
+    old, other = ((0, (1, 1)),), ((0, (2, 2)),)
+    st, species = model((:periodic, :periodic); split = old)
+    torus(split = ()) = CartesianAMRHierarchy((2, 2), (2.0, 2.0), split; periodic = true)
+    step!(st, species, 1 / 16)
+    regrid!(st, species, torus())
+    report = st.last_regrid_report
+    @test report.before_dofs == length(torus(other).free) == 4
+    @test report.before_leaves == length(torus(other).addresses) == 7
+    changed = put(other, :last_regrid_report, :before_refinements)
+    check_damage((st, species), "historical regrid source topology differs" => changed)
+    # A second regrid at the same clock need not start on the physical mesh.
+    regrid!(st, species, torus(other))
+    @test H._checkpoint_state(st, species).last_regrid_report.before_refinements == ()
+    regrid!(st, species, torus())
+    step!(st, species, 1 / 16)
+    st.last_regrid_report = put(old, :before_refinements)(st.last_regrid_report)
+    @test_throws "topology receipt differs" step!(st, species, 0)
+end
+
 @testset "Invalid options and particles are refused" begin
     tube, torus = (:grounded, :periodic), (:periodic, :periodic)
     closed, tiny = (:insulated, :insulated), big(10.0)^-400
@@ -184,6 +204,39 @@ end
             () -> AdaptiveCompositeElectrostaticPIC(damaged_mesh(), pair(); small.clouds),
     )
     @test build((:grounded, :grounded), pair(); rtol = 0, atol = 1e-9).rtol == 0
+end
+
+@testset "Previous topology and dielectric checks survive a step and restore" begin
+    for D in (2, 3)
+        n = ntuple(_ -> 3, D)
+        refinements = ((0, ntuple(_ -> 1, D)), (0, n))
+        old = CartesianAMRHierarchy(n, Float64.(n), refinements; periodic = true)
+        cells = H._acq_material_cells(n, old.refinements)
+        @test sort(cells.addresses) == sort(old.addresses)
+        values = [i % 3 == 1 ? 2 : 3 for i in eachindex(old.addresses)]
+        regions = H._acq_material_regions(old, values)
+        record = sort!(collect(regions); by = first)
+        @test H._ace_material_from_record(cells, record) == regions
+        @test_throws "merge distinct dielectric" H._ace_material_from_record(cells, record[2:end])
+        @test_throws "noncanonical" H._ace_material_from_record(cells, reverse(record))
+    end
+    split = ((0, (1, 1)), (0, (2, 2)))
+    walls = (:periodic, :periodic)
+    st, species = model(walls; split, permittivity = 2)
+    coarse = CartesianAMRHierarchy((2, 2), (2.0, 2.0); periodic = true)
+    regrid!(st, species, coarse)
+    step!(st, species, 1 / 16)
+    twin, others = model(walls; permittivity = 2)
+    H._restore_checkpoint_state!(twin, others, H._checkpoint_state(st, species))
+    @test twin._previous_shape === st._previous_shape
+    @test twin._previous_shape.refinements === split
+    check_damage(
+        (twin, others),
+        "topology receipt differs" => put(raise, :last_regrid_report, :before_dofs),
+        "topology receipt differs" => put(reverse, :last_regrid_report, :before_refinements),
+    )
+    init!(twin, others)
+    @test twin._previous_shape === nothing
 end
 
 @testset "A failed operation changes nothing, and changes from outside are noticed" begin

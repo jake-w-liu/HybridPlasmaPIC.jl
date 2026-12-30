@@ -1,0 +1,20 @@
+[testset] depth=2 seconds=32.6 compile=32.5 name=A cold solve and the first step constrain the work history
+[testset] depth=2 seconds=11.1 compile=10.7 name=Adaptation splits the cell of a charge and joins cells in a smooth field
+[testset] depth=2 seconds=1.4 compile=1.3 name=The first regrid accounts for all mesh work on a torus
+[testset] depth=2 seconds=1.2 compile=1.2 name=Equal-size meshes cannot replace the preceding physical tree
+[testset] depth=2 seconds=1.9 compile=1.9 name=Invalid options and particles are refused
+[testset] depth=2 seconds=4.6 compile=4.5 name=Previous topology and dielectric checks survive a step and restore
+[testset] depth=2 seconds=5.6 compile=4.3 name=A failed operation changes nothing, and changes from outside are noticed
+[testset] depth=1 seconds=58.7 compile=56.6 name=models/adaptive_composite_adaptation.jl
+[testset] depth=2 seconds=6.4 compile=6.0 name=Exact motion between grounded and grounded walls
+[testset] depth=2 seconds=2.4 compile=2.0 name=Exact motion between grounded and periodic walls
+[testset] depth=2 seconds=1.1 compile=0.8 name=Exact motion between grounded and insulated walls
+[testset] depth=2 seconds=1.7 compile=1.4 name=Exact motion between periodic and periodic walls
+[testset] depth=2 seconds=1.4 compile=1.1 name=Exact motion between periodic and insulated walls
+[testset] depth=2 seconds=23.1 compile=22.7 name=Exact motion between insulated and insulated walls
+[testset] depth=2 seconds=4.6 compile=4.4 name=The walls and the material cannot change under a prescribed uniform field
+[testset] depth=1 seconds=41.3 compile=38.8 name=models/adaptive_composite_electrostatic.jl
+[testset] depth=0 seconds=100.6 compile=95.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  471    471  1m40.6s
+exit = 0

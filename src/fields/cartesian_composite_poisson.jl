@@ -225,7 +225,24 @@ function _acq_tensor_material(value, dimension::Val{D}) where {D}
     end
 end
 
-function _acq_material_regions(mesh::CartesianAMRHierarchy{D}, profile) where {D}
+# Logical cells suffice for replaying a material record on an already
+# admitted tree. Coefficients are expanded and collapsed in the same order.
+struct _AcqMaterialCells{D}
+    nbase::NTuple{D,Int}
+    refinements::Tuple{Vararg{Tuple{Int,NTuple{D,Int}}}}
+    addresses::Vector{Tuple{Int,NTuple{D,Int}}}
+end
+
+function _acq_material_cells(n::NTuple{D,Int}, refinements) where {D}
+    specs, _ = _camr_specs(n, refinements)
+    _, _, addresses = _camr_leaf_addresses(n, specs)
+    return _AcqMaterialCells{D}(n, refinements, addresses)
+end
+
+function _acq_material_regions(
+    mesh::Union{CartesianAMRHierarchy{D},_AcqMaterialCells{D}},
+    profile,
+) where {D}
     profile === nothing && return nothing
     address_type = Tuple{Int,NTuple{D,Int}}
     if !(profile isa AbstractVector)

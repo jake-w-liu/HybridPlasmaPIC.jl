@@ -1007,7 +1007,9 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     phase = NamedTuple{phase_fields}(Tuple(getproperty(saved, name) for name in phase_fields))
     mode === :voltage && _ace_replay_electrode_transition(st, current, phase)
     mode === :material && _ace_replay_material_transition(st, current, phase)
-    _ace_phase_check(st, current, saved.history, phase; corners)
+    # Incoming receipts must establish the previous topology independently
+    # of any metadata retained by the destination's live stepper.
+    _ace_phase_check(st, current, saved.history, phase; corners, previous_shape = nothing)
     mode === :static_regrid && _ace_replay_static_regrid(st, phase, saved.regrid_witness)
     series_mode && _ace_replay_neumann_series(st, current, phase, saved.history)
     material_series && _ace_replay_material_series(st, current, phase, saved.history)
@@ -1079,12 +1081,13 @@ function _ace_restore_locked!(
         voltage,
         material_transition,
     )
+    shape = _ace_previous_shape(current.mesh, phase.last_regrid_report)
     for (destination, replacement) in zip(species, prepared)
         _publish_particle_replacement!(destination, replacement)
         destination.q, destination.m = replacement.q, replacement.m
     end
     st.electrode_corners = _ace_program_corners(st, phase.step)
-    return _ace_publish!(st, current, public_phi, owners, components, counts, history, phase)
+    return _ace_publish!(st, current, public_phi, owners, components, counts, history, phase, shape)
 end
 function _restore_checkpoint_state!(
     st::AdaptiveCompositeElectrostaticPIC,

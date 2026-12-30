@@ -1,0 +1,21 @@
+[testset] depth=2 seconds=43.8 compile=43.5 name=Voltage and flux change alone and together between two plates
+[testset] depth=2 seconds=70.2 compile=69.7 name=The flux through insulated walls changes
+[testset] depth=1 seconds=114.2 compile=113.3 name=models/adaptive_composite_flux_transition.jl
+[testset] depth=2 seconds=5.9 compile=5.9 name=The charge takes the exact impulse and work of the field
+[testset] depth=2 seconds=6.5 compile=4.6 name=A restart is exact, and a damaged file is refused
+[testset] depth=2 seconds=1.1 compile=1.1 name=Invalid fields are refused
+[testset] depth=1 seconds=13.6 compile=11.6 name=models/adaptive_composite_harmonic_profile.jl
+[testset] depth=2 seconds=13.2 compile=12.6 name=The material changes at fixed and at changing voltages
+[testset] depth=2 seconds=6.9 compile=6.6 name=A dielectric fills the box and leaves it, and then the voltage vanishes
+[testset] depth=2 seconds=3.4 compile=3.1 name=A change that the history cannot repeat is refused
+[testset] depth=1 seconds=24.5 compile=23.1 name=models/adaptive_composite_material_transition.jl
+[testset] depth=2 seconds=7.0 compile=6.7 name=A voltage appears after a regrid and changes
+[testset] depth=2 seconds=5.9 compile=5.4 name=Voltages change between steps
+[testset] depth=2 seconds=4.9 compile=4.3 name=A program changes the voltage after given steps
+[testset] depth=1 seconds=17.9 compile=16.4 name=models/adaptive_composite_profile_transition.jl
+[testset] depth=2 seconds=13.5 compile=13.1 name=A material with principal directions turns the field
+[testset] depth=1 seconds=13.6 compile=13.1 name=models/adaptive_composite_tensor_transition.jl
+[testset] depth=0 seconds=184.5 compile=178.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1495   1495  3m04.5s
+exit = 0

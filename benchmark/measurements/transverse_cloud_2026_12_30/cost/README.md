@@ -53,3 +53,29 @@ on `caa41540` and the ordering run included the changes through
   with Python, NumPy and SciPy. A second reconstruction checked
   [20 runs, 240 observations and 13,208 field entries](r845independent.txt)
   from the [moving-pair study](../README.md).
+
+## Retaining the previous mesh dimensions
+
+After a regrid, live checks can use the previous, validated box,
+boundary types, refinement addresses and two counts. These are
+immutable values. The old mesh, interpolation rows and operator can
+be released. An incoming checkpoint is evaluated independently of
+any such values in the destination. Logical cells suffice for
+expanding and collapsing material data on a known tree.
+
+A first same-clock regrid after a physical step must also agree with
+the tree of the retained state. Moving a split to a different corner
+keeps both counts unchanged. The [first public probe](r833prior.txt)
+had eight failed assertions on this edit. [All 17](r833after.txt)
+passed after binding the first remesh to the retained state. A
+second same-clock regrid can still have a different parent.
+
+With the same [driver](../cost.jl), the initial [metadata run](r822cost.txt)
+agreed with the original trial in all ten repetitions. Relative to
+corner reuse and logical ordering, warm median allocations fell
+from 68.974 to 50.238 MB on regrid, 65.358 to 27.884 MB on the
+following step and 41.607 to 22.872 MB in diagnostics. Build used
+24.592 MB again, while its median time rose from 28.82 to 40.99 ms.
+The [initial two suites](r822adapt.txt) and [five profile suites](r822profiles.txt)
+passed 465 and 1,495 assertions. The [two suites after the retained
+tree check](r833adapt.txt) passed 471.
