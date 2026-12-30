@@ -1,0 +1,52 @@
+[testset] depth=2 seconds=24.6 compile=24.3 name=Particle publication keeps the original population object
+[testset] depth=2 seconds=23.7 compile=23.6 name=A transverse offset cannot hide a Maxwell pulse in Float32
+[testset] depth=2 seconds=17.5 compile=17.4 name=A transverse offset cannot hide a Maxwell pulse in Float64
+[testset] depth=2 seconds=5.5 compile=5.5 name=A positive step preserves transverse trial data in Float32
+[testset] depth=2 seconds=5.2 compile=5.2 name=A positive step preserves transverse trial data in Float64
+[testset] depth=2 seconds=2.1 compile=1.9 name=Longitudinal projections retain the uniform mode in Float32
+[testset] depth=2 seconds=1.2 compile=1.1 name=Longitudinal projections retain the uniform mode in Float64
+[testset] depth=2 seconds=3.0 compile=3.0 name=A first Maxwell update can mask both mobile responses
+[testset] depth=2 seconds=2.6 compile=2.6 name=A uniform field reverses while two Boris half kicks round away
+[testset] depth=2 seconds=3.1 compile=2.8 name=A raw Maxwell step can round outside tolerance after projection
+[testset] depth=2 seconds=1.7 compile=0.1 name=A resolved axial kick can need the opposite current correction
+[testset] depth=2 seconds=6.0 compile=3.3 name=Counterstreaming markers need independent axial corrections
+[testset] depth=2 seconds=1.3 compile=0.1 name=A projected axial miss can require an earlier beam correction
+[testset] depth=2 seconds=1.3 compile=0.0 name=A balanced pair can resolve the two-spacing axial kick
+[testset] depth=2 seconds=2.3 compile=2.3 name=Transverse work on (3,) in Float64
+[testset] depth=2 seconds=5.6 compile=5.4 name=Tied final residuals in Float32
+[testset] depth=2 seconds=5.1 compile=5.1 name=Tied final residuals in Float64
+[testset] depth=2 seconds=1.3 compile=1.0 name=Raw and projected Maxwell residuals in Float32
+[testset] depth=2 seconds=1.1 compile=0.9 name=Raw and projected Maxwell residuals in Float64
+[testset] depth=2 seconds=5.4 compile=5.1 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=5.1 compile=3.2 name=Zero Newton updates preserve spectral particle moments and resting sources
+[testset] depth=2 seconds=14.6 compile=4.7 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=2 seconds=1.1 compile=0.3 name=A failed solve leaves the model unchanged
+[testset] depth=2 seconds=1.0 compile=0.7 name=Invalid arguments and damaged models are refused
+[testset] depth=2 seconds=7.7 compile=7.3 name=A cold neutral plasma has no self-acceleration
+[testset] depth=2 seconds=3.5 compile=3.5 name=A moving cold plasma completes 65536 periods in Float32
+[testset] depth=2 seconds=5.2 compile=0.6 name=Raw and archive restarts retain the periodic policy and signed work
+[testset] depth=2 seconds=4.6 compile=0.1 name=Component forcing is part of the spectral restart policy
+[testset] depth=1 seconds=173.9 compile=140.1 name=models/implicit_em.jl
+[testset] depth=2 seconds=5.8 compile=3.8 name=Zero Newton updates constrain the previous periodic current
+[testset] depth=2 seconds=3.5 compile=3.4 name=Periodic line subcycles preserve the initial motion
+[testset] depth=2 seconds=4.1 compile=4.0 name=Periodic line subcycles preserve the initial motion
+[testset] depth=2 seconds=13.0 compile=11.8 name=Periodic tensor currents require an admissible mean and motion
+[testset] depth=2 seconds=15.0 compile=10.6 name=Periodic tensor currents require an admissible mean and motion
+[testset] depth=2 seconds=4.5 compile=4.1 name=Vacuum and tracers cannot carry a transverse current
+[testset] depth=2 seconds=11.5 compile=10.6 name=Periodic line Ampère uses the stored endpoint
+[testset] depth=2 seconds=3.1 compile=3.1 name=The conditioned electric field must pass its own Gauss check
+[testset] depth=2 seconds=3.9 compile=3.8 name=Gauss still holds when a transverse wave loses its electric amplitude
+[testset] depth=2 seconds=7.8 compile=7.4 name=Live fields match the conditioned subcycle solution
+[testset] depth=2 seconds=5.9 compile=5.3 name=The completed interval agrees with the live velocities
+[testset] depth=2 seconds=7.5 compile=6.7 name=Straight orbits on a line solve the midpoint equations
+[testset] depth=2 seconds=4.7 compile=4.5 name=Relativistic orbits in a plane solve the midpoint equations
+[testset] depth=2 seconds=1.4 compile=0.6 name=Substeps in space solve the midpoint equations
+[testset] depth=2 seconds=5.5 compile=4.3 name=Trial points agree with exact numbers, which decide in case of doubt
+[testset] depth=2 seconds=9.2 compile=2.3 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=9.1 compile=2.1 name=Restarts continue substeps at their exact positions, and damaged files are refused
+[testset] depth=2 seconds=2.5 compile=0.9 name=A failed solve leaves the model unchanged
+[testset] depth=1 seconds=122.2 compile=91.6 name=models/implicit_yee_em.jl
+[testset] depth=0 seconds=296.6 compile=232.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 3696   3696  4m56.6s
+exit = 0

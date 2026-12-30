@@ -1,0 +1,9 @@
+D 2 algebraic endpoint pairs 48 needing magnetic term 7 alternating current defect 1/4 curl-balanced defect 0
+D 3 algebraic endpoint pairs 48 needing magnetic term 24 alternating current defect 1/4 curl-balanced defect 0
+D 1 spectral corrected current defect 1/4 prior Gram equality True
+D 2 spectral corrected current defect 1/4 prior Gram equality True
+D 3 spectral corrected current defect 1/4 prior Gram equality True
+D 1 spectral corrected current defect 1/8 prior Gram equality True
+D 2 spectral corrected current defect 1/8 prior Gram equality True
+D 3 spectral corrected current defect 1/8 prior Gram equality True
+exit = 0

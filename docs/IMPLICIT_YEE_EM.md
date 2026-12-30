@@ -350,6 +350,22 @@ every leg. Kinetic energy and momentum cannot change, and a component
 with no motion of weighted charge must vanish at every edge. Live
 validation and restore check these conditions in both kinematic regimes.
 
+The two Faraday rows differ by the change in B because the raw
+magnetic iterate equals the opening field. For each field block set
+δ to the product of its exact residual and scale. Then each component
+of the midpoint B differs from its closing value by at most δB.
+Each spatial difference in a curl uses two such samples. The raw
+Ampère row therefore requires, at every edge in direction c,
+
+```text
+|h (light_speed² curl(B₁)ᶜ − Jᶜ)| ≤ δE + 2h light_speed² δB ∑_{d ≠ c} 1/dx[d].
+```
+
+The sum runs over spatial axes. For zero fields with zero recorded
+residuals, the check rules out an alternating transverse current
+even when its mean and divergence vanish and both signs of charge
+are moving.
+
 The shared bounded Newton / forward-difference Jv / restarted GMRES /
 backtracking solver uses `nonlinear_rtol = sqrt(eps(T))`,
 `nonlinear_atol = 64eps(T)`, `max_newton = 20`, `max_linear = 200`,

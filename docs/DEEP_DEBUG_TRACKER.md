@@ -3112,6 +3112,13 @@ The [adaptive regression](../benchmark/measurements/restart_boundaries_2026_12_3
 now compares the exact field and kinetic energies across that
 boundary. The registered geometry and adaptation run passed 1,658 checks.
 
+The [periodic Yee probe](../benchmark/measurements/restart_boundaries_2026_12_30/ampere/README.md) exposed
+an alternating transverse current that passed the mean, continuity
+and energy checks on a moving neutral pair. The local Ampère bound
+uses the exact electric and magnetic defects. Both kinematic laws,
+two precisions and one or two subcycles passed 328 checks, with
+3,696 in the combined implicit suites.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

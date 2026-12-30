@@ -1,0 +1,20 @@
+(VERSION = v"1.13.6", source = "<scratch>\\r821-src\\src\\HybridPlasmaPIC.jl")
+(T = Float64, D = 2, law = :nonrelativistic, count = 1, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25)
+(T = Float64, D = 2, law = :nonrelativistic, count = 2, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25)
+(T = Float64, D = 2, law = :relativistic, count = 1, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25)
+(T = Float64, D = 2, law = :relativistic, count = 2, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25)
+(T = Float64, D = 3, law = :nonrelativistic, count = 1, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25)
+(T = Float64, D = 3, law = :nonrelativistic, count = 2, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25)
+(T = Float64, D = 3, law = :relativistic, count = 1, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25)
+(T = Float64, D = 3, law = :relativistic, count = 2, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25)
+(T = Float32, D = 2, law = :nonrelativistic, count = 1, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25f0)
+(T = Float32, D = 2, law = :nonrelativistic, count = 2, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25f0)
+(T = Float32, D = 2, law = :relativistic, count = 1, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25f0)
+(T = Float32, D = 2, law = :relativistic, count = 2, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25f0)
+(T = Float32, D = 3, law = :nonrelativistic, count = 1, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25f0)
+(T = Float32, D = 3, law = :nonrelativistic, count = 2, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25f0)
+(T = Float32, D = 3, law = :relativistic, count = 1, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25f0)
+(T = Float32, D = 3, law = :relativistic, count = 2, PATCHED = true, residual = (0//1, 0//1, 0//1), actual = 0.25f0)
+Test Summary:                                                   | Pass  Total     Time
+Alternating transverse current on identical moving charge pairs |  328    328  1m43.7s
+exit = 0

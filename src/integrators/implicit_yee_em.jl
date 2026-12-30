@@ -1060,7 +1060,7 @@ function _pyee_boundary(st)
                 ArgumentError("compatible Yee opening charge scale differs from its interval"),
             )
             _pyee_check_interval_solution!(st, interval, wall, report)
-            _pyee_check_initial_line(st, st.owners, report, st.fields, st.J)
+            _pyee_check_initial_current(st, st.owners, report, st.fields, st.J)
         end
         if wall !== nothing
             _pyee_specular_momentum_matches(

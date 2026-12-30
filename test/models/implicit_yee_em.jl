@@ -168,13 +168,20 @@ end
 end
 
 @testset "Periodic tensor currents require an admissible mean and motion" for D in (2, 3)
-    function pair(speed = 0.0)
+    function pair(speed = 0.0; balanced = false, subcycles = 1)
         n = ntuple(_ -> 2, D)
         g = YeeGrid(n, Float64.(n); boundaries = ntuple(_ -> :periodic, D))
         species = [ParticleSet{D,Float64}(1; q, m = 1) for q in (-1, 1)]
         species[1].v[3][1] = speed
         motion = D == 2 ? :relativistic : :nonrelativistic
-        st = ImplicitYeeEMPICStepper(g, species; shape = cloud(1 / 4), kinematics = motion)
+        balanced && (species[2].v[3][1] = speed)
+        st = ImplicitYeeEMPICStepper(
+            g,
+            species;
+            shape = cloud(1 / 4),
+            kinematics = motion,
+            subcycles,
+        )
         return init!(st, species), species
     end
     function shear!(a)
@@ -199,6 +206,29 @@ end
     @test st.step[] == 1 && st.time[] == STEP
     fill!(st.J[3], 0)
     @test advance!(st, ps) === st
+
+    # Opposite charges can move together. A spurious z current varying
+    # only in x then passes motion, mean, continuity and work checks.
+    row_error = "current violates the recorded Ampère residual"
+    check_restart(
+        () -> pair(0.5; balanced = true),
+        advance!;
+        refused = [row_error => s -> (shear!(s.current[3]); s)],
+    )
+    for subcycles in (1, 2)
+        st, ps = pair(0.5; balanced = true, subcycles)
+        advance!(st, ps)
+        r = H._pyee_common_report(st.last_report)
+        @test iszero(r.newton_iterations) && all(iszero, r.exact_residuals)
+        @test all(iszero, st.J)
+        shear!(st.J[3])
+        @test_throws row_error implicit_yee_em_diagnostics(st)
+        @test_throws row_error step!(st, ps, 0)
+        @test_throws row_error advance!(st, ps)
+        @test st.step[] == 1 && st.time[] == STEP
+        fill!(st.J[3], 0)
+        @test advance!(st, ps) === st
+    end
 
     # The original iteration can also carry a nonzero mean current.
     st, ps = pair(0.5)

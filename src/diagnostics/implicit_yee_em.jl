@@ -223,25 +223,33 @@ function _pyee_check_opening_moments(st, species, report, fields, current)
         norm2,
         opening2,
     )
-    _pyee_check_initial_line(st, species, solve, fields, current)
+    _pyee_check_initial_current(st, species, solve, fields, current)
     return energy
 end
 
-function _pyee_check_initial_line(st, species, solve, fields, current)
-    # A periodic line leaves B unchanged when the initial iterate passes.
-    # The raw electric unknown also equals its opening value, even when
-    # Gauss conditioning changes its longitudinal component afterwards.
-    if iszero(solve.newton_iterations) && st.g isa YeeGrid{1} && !_pyee_pec(st.g)
-        Q = _exact_rational
-        h, light2 = Q(solve.dt), Q(st.c)^2
-        limit = solve.exact_residuals[2] * Q(solve.scales[2])
-        for c = 1:3, i in CartesianIndices(current[c])
-            curl = _yee_curl_exact(fields.B, i, c, st.g, false)
+function _pyee_check_initial_current(st, species, solve, fields, current)
+    iszero(solve.newton_iterations) && !_pyee_pec(st.g) || return nothing
+    Q, g = _exact_rational, st.g
+    h, light2 = Q(solve.dt), Q(st.c)^2
+    electric = solve.exact_residuals[2] * Q(solve.scales[2])
+    magnetic = solve.exact_residuals[3] * Q(solve.scales[3])
+    # The raw unknowns equal the opening fields. Subtract the raw and
+    # conditioned Faraday rows to bound |Bmid - B1| by the magnetic defect.
+    # A line leaves B unchanged. Each tensor curl difference uses two nodes.
+    for c = 1:3
+        limit = electric
+        if !(g isa YeeGrid{1}) && !iszero(magnetic)
+            for d in eachindex(g.n)
+                d == c || (limit += 2 * h * light2 * magnetic / Q(g.dx[d]))
+            end
+        end
+        for i in CartesianIndices(current[c])
+            curl = _yee_curl_exact(fields.B, i, c, g, false)
             abs(h * (light2 * curl - Q(current[c][i]))) <= limit ||
                 throw(ArgumentError("compatible Yee current violates the recorded Ampère residual"))
         end
-        _pyee_check_initial_motion(species, current, solve)
     end
+    g isa YeeGrid{1} && _pyee_check_initial_motion(species, current, solve)
     return nothing
 end
 
