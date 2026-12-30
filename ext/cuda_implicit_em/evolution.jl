@@ -543,17 +543,39 @@ function _cpem_constraints(s; trial = false, endpoint = nothing, retry = false, 
     return e, b, g, d, r
 end
 
+# Empty charged populations and neutral tracers cannot contribute
+# either current. Keep nonempty charged tracers on the usual path to
+# validate both cloud stencils, including for zero statistical weight.
+function _cpem_static_sources(s, rows)
+    for (i, ps) in enumerate(rows)
+        s.configuration.mobile[i] && !isempty(ps.weight) && !iszero(ps.q) && return false
+    end
+    return true
+end
+
 # A small longitudinal edit can satisfy the Maxwell update tolerance
 # after projection while its derivative exceeds the opening constraint.
 # Check the same integer-time state required for last-interval replay.
-function _cpem_opening_values!(status, rho, deposited, fields, initial, previous, mid, count)
+function _cpem_opening_values!(
+    status,
+    rho,
+    deposited,
+    fields,
+    no_current,
+    prior,
+    previous,
+    mid,
+    count,
+)
     i = _ch_index()
     if i <= count
         @inbounds begin
-            isequal(rho[i], deposited[i]) || _ch_flag!(status, 5, i, 3)
+            isequal(rho[i], deposited[i]) && (!no_current || isequal(rho[i], prior[i])) ||
+                _ch_flag!(status, 5, i, 3)
             for d in eachindex(fields)
                 x = fields[d][i]
-                _ch_supported(x) && (!initial || d <= 6 || iszero(x)) || _ch_flag!(status, 8, i, d)
+                _ch_supported(x) && (!no_current || d <= 6 || iszero(x)) ||
+                    _ch_flag!(status, 8, i, d)
                 if previous !== nothing && d <= 6
                     y = previous[d][i]
                     _ch_supported(y) || _ch_flag!(status, 8, i, d)
@@ -570,14 +592,24 @@ function _cpem_opening!(s, rows, initial)
     # The scatter bounds its stencil before indexing and rejects unsupported
     # factors. Keep the first particle error until the field certificate.
     _cpem_particles(s, rows, s.motion, !initial; synchronize = false)
-    positions = map((ps, m) -> _cx_chart(s, ps.x, m, :accepted), rows, s.motion)
     # Deposit into scratch so the comparison and the field constraints
     # share one status transfer. No accepted array is a kernel output.
-    _cex_signed_scatter!(s, s.candidate, rows, positions, false, nothing; reset_status = false)
+    empty_sources = all(ps -> isempty(ps.weight) || iszero(ps.q), rows)
+    if empty_sources && iszero(s.configuration.background_charge)
+        fill!(s.candidate.rho, zero(s.dt))
+    else
+        positions = map((ps, m) -> _cx_chart(s, ps.x, m, :accepted), rows, s.motion)
+        _cex_signed_scatter!(s, s.candidate, rows, positions, false, nothing; reset_status = false)
+    end
     f = s.fields
     # Rebuild the stored midpoint after any number of failed proposals.
     # A fresh checkpoint replay has no preceding interval to validate.
     report = s.latest
+    no_current = initial || empty_sources || _cpem_static_sources(s, rows)
+    if no_current && report !== nothing
+        all(iszero, report.work[1:4]) ||
+            throw(ArgumentError("CUDA implicit EM particle or grid work without moving charges"))
+    end
     opening = report === nothing ? f : s.opening
     previous = report === nothing ? nothing : (opening.E..., opening.B...)
     mid = s.fourier.mid
@@ -589,7 +621,8 @@ function _cpem_opening!(s, rows, initial)
         f.rho,
         s.candidate.rho,
         (f.E..., f.B..., f.J..., f.Jraw...),
-        initial,
+        no_current,
+        opening.rho,
         previous,
         (mid.E..., mid.B...),
     )
@@ -681,6 +714,13 @@ end
 
 function _cpem_sources!(s, midpoints, positions, active)
     f, g, c = active.candidate, s.g, s.configuration
+    if _cpem_static_sources(s, active.species)
+        # The opening charge was independently verified. Stationary
+        # positions cannot change, and no mobile population can deposit.
+        copyto!(f.rho, active.fields.rho)
+        foreach(a -> fill!(a, zero(s.dt)), f.Jraw)
+        return nothing
+    end
     _cex_signed_scatter!(s, f, active.species, positions, false, nothing; reset_status = false)
     label = "implicit EM current"
     for d = 1:3

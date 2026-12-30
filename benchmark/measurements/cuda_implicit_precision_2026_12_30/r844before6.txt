@@ -1,0 +1,254 @@
+Test and failure excerpts (stacks and large values omitted)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:47
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:48
+  Expression: cuda_implicit_em_host_diagnostics(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:49
+  Expression: snap(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:50
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:52
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:47
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:48
+  Expression: cuda_implicit_em_host_diagnostics(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:49
+  Expression: snap(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:50
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:52
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:47
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:48
+  Expression: cuda_implicit_em_host_diagnostics(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:49
+  Expression: snap(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:50
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:52
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:57
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:59
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:64
+  Expression: isequal(snap(load_checkpoint!(st, path)), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:47
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:48
+  Expression: cuda_implicit_em_host_diagnostics(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:49
+  Expression: snap(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:50
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:52
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:47
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:48
+  Expression: cuda_implicit_em_host_diagnostics(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:49
+  Expression: snap(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:50
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:52
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:47
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:48
+  Expression: cuda_implicit_em_host_diagnostics(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:49
+  Expression: snap(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:50
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:52
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:57
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:59
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:64
+  Expression: isequal(snap(load_checkpoint!(st, path)), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:47
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:48
+  Expression: cuda_implicit_em_host_diagnostics(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:49
+  Expression: snap(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:50
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:52
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:47
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:48
+  Expression: cuda_implicit_em_host_diagnostics(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:49
+  Expression: snap(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:50
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:52
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:47
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:48
+  Expression: cuda_implicit_em_host_diagnostics(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:49
+  Expression: snap(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:50
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:52
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:57
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:59
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:64
+  Expression: isequal(snap(load_checkpoint!(st, path)), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:47
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:48
+  Expression: cuda_implicit_em_host_diagnostics(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:49
+  Expression: snap(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:50
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:52
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:47
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:48
+  Expression: cuda_implicit_em_host_diagnostics(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:49
+  Expression: snap(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:50
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:52
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:47
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:48
+  Expression: cuda_implicit_em_host_diagnostics(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:49
+  Expression: snap(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:50
+  Expression: step!(st)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:52
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:57
+  Expression: step!(st; dt = 0)
+    Expected: ArgumentError
+  No exception thrown
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:59
+  Expression: isequal(snap(st), saved)
+Only stationary charges and neutral motion: Test Failed at <scratch>\r844static.jl:64
+  Expression: isequal(snap(load_checkpoint!(st, path)), saved)
+Test Summary:                              | Pass  Fail  Total     Time
+Only stationary charges and neutral motion |   20    72     92  1m01.7s
+RNG of the outermost testset: Random.Xoshiro(0x21c2bf299042d813, 0xe333a790cc291e54, 0x309f1319960ef8ad, 0x269c028a94bd9f9e, 0xccbd2725f4386bc2)
+ERROR: LoadError: Some tests did not pass: 20 passed, 72 failed, 0 errored, 0 broken.
+exit = 1

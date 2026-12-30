@@ -49,6 +49,12 @@ the fields onto the charge and divergence constraints, preserving the
 mean modes. A nonzero mean charge beyond the absolute Gauss tolerance
 fails this check. CIC, TSC and PCS are available.
 
+If every mobile population is empty or neutral, substeps reuse the
+verified charge density. The boundary rejects any nonzero raw or
+corrected current, change of charge, or nonzero marker or current
+work. Neutral particles still drift. See the [stationary charge
+and free drift checks](../benchmark/measurements/cuda_implicit_precision_2026_12_30/README.md#stationary-charge-and-free-drift).
+
 ## Prescribing the interval
 
 The default stepper accepts its configured duration or zero. To

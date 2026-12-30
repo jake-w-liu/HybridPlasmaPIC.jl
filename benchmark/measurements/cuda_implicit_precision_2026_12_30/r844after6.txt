@@ -1,0 +1,3 @@
+Test Summary:                              | Pass  Total   Time
+Only stationary charges and neutral motion |   92     92  57.7s
+exit = 0

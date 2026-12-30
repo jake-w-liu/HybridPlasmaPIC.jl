@@ -3213,6 +3213,12 @@ kernel launches. Both CUDA releases passed 220 baseline and 260
 comparison assertions plus 2,083 in the three device files each.
 The timing changes went in both directions.
 
+The [stationary charge case](../benchmark/measurements/cuda_implicit_precision_2026_12_30/README.md#stationary-charge-and-free-drift)
+accepted changed raw current and work. Both releases reproduced 72
+failed checks, then passed 92/92 and 132/132 resource and restart
+checks each. Reusing charge cut 11–20 kernel launches per measured
+step. Some shared-device timings regressed.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

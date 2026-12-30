@@ -77,3 +77,38 @@ source including the large-velocity fix, then
 Use a separate new directory for each release. Run
 `python -B mask_oracle.py` to [verify](r857mask_oracle.txt)
 5,250 sparse and seven empty arrays independently.
+
+## Stationary charge and free drift
+
+A population of fixed charges with a neutral tracer and an empty
+mobile species used to accept nonzero raw current or a changed work
+receipt at the live boundary. These two changes are impossible for
+this configuration. The boundary now checks both currents, opening
+density and all four work terms due to moving charges. Each solve
+copies the validated density and clears its raw current. The field
+solve and the particle and inventory checks still run. A mobile
+charged tracer with zero weight still goes through deposition.
+
+The [regression](../../../test/device/cuda_implicit_em_static.jl)
+checks the moving tracer, all three current components, a work edit
+and a subsequent raw restart for one and three substeps.
+
+| CUDA.jl | Before | After | Passive resource checks |
+| --- | ---: | ---: | ---: |
+| 6.4.1 | [72 failures of 92](r844before641.txt) | [92 passed](r844after641.txt) | [132 passed](r844passive641.txt) |
+| 6.6.0 | [72 failures of 92](r844before6.txt) | [92 passed](r844after6.txt) | [132 passed](r844passive6.txt) |
+
+Use the same saved references as above with
+`resources.jl check <directory> passive short`. Profiling on both
+releases gave these per-step kernel counts on 17³ cells with two
+substeps. Each row retained the same traffic, zero warm device
+allocations, full work comparison and exact next-step replay.
+
+| Case | Earlier | Revised | CUDA.jl 6.4.1 median ms | CUDA.jl 6.6.0 median ms |
+| --- | ---: | ---: | ---: | ---: |
+| Stationary Float32 | 102 | 82 | 3.330 → 2.354 | 3.926 → 17.596 |
+| Wave Float32 | 92 | 74 | 2.337 → 2.092 | 2.304 → 11.340 |
+| Stationary Float64 | 102 | 88 | 3.141 → 3.224 | 2.650 → 2.199 |
+| Wave Float64 | 92 | 81 | 2.573 → 2.241 | 4.905 → 1.662 |
+
+The slow Float32 samples on 6.6.0 preclude a general speedup claim.
