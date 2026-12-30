@@ -1,0 +1,23 @@
+T = Float64
+Float64(K) = 599.6914451070295
+Float64(dp) = 3.230010483048301e-13
+Float64(dp ^ 2 / (masses[1] * bound)) = 1.5624999999999998
+T = Float64
+restore = HybridPlasmaPIC.load_checkpoint!
+FIXED = true
+T = Float64
+restore = HybridPlasmaPIC.load_archive!
+FIXED = true
+T = Float32
+Float64(K) = 599.6914501057503
+Float64(dp) = 0.00017340987161207095
+Float64(dp ^ 2 / (masses[1] * bound)) = 1.562500064322555
+T = Float32
+restore = HybridPlasmaPIC.load_checkpoint!
+FIXED = true
+T = Float32
+restore = HybridPlasmaPIC.load_archive!
+FIXED = true
+Test Summary:                                 | Pass  Total   Time
+Each receiver owns its first rounding impulse |   28     28  58.7s
+exit = 0

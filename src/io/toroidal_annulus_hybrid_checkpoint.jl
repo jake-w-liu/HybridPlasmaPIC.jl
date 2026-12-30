@@ -715,29 +715,34 @@ function _tah_ion_rf_first_work(::Type{T}, heat, history, species, kinetic) wher
     Q = _exact_rational
     joint = history isa _TAHJointIonRFPhase
     phases = joint ? history.receivers : (_tah_ion_rf_receiver(history),)
-    stored = residual = impulse = mass = zero(_CompositeQ)
+    u = Q(eps(T)) / 2
+    tiny = 3 * Q(floatmin(T))^2
+    stored = energy = required = zero(_CompositeQ)
     for (i, phase) in enumerate(phases)
         work = phase.opening_work
         iszero(work.ideal) && continue
         row = joint ? heat.receivers[i].population : heat.population
         pop = species[row]
-        mass += Q(pop.m) * _exact_float_sum(pop.weight)
+        # Replay has already established at least two nonzero weights.
+        mass = Q(pop.m) * _exact_float_sum(pop.weight)
+        absolute = mass * tiny
+        # Round each exact component y to v. If v is normal, |y-v| <= u|v|
+        # and |y²-v²| <= (2u+u²)v². Otherwise both are bounded by floatmin.
+        # Each receiver has to supply its own final kinetic energy. Its
+        # stored work and both rounding errors constrain that same energy.
+        residual = abs(work.stored - work.ideal)
+        minimum_energy = max(work.stored, (residual - absolute / 2) / (2u + u^2))
+        # Cauchy-Schwarz uses the mass of this receiver alone.
+        impulse = sum(abs2, work.momentum) / mass
         stored += work.stored
-        residual += abs(work.stored - work.ideal)
-        impulse += sum(abs2, work.momentum)
+        energy += minimum_energy
+        required += max(minimum_energy, (impulse - absolute) / (2 * u^2))
     end
-    iszero(stored) && return nothing
     stored <= kinetic ||
         throw(ArgumentError("annular ion RF stored work exceeds the opening kinetic energy"))
-    # Round each exact final component y to v. If v is normal,
-    # |y-v| <= u|v| and |y²-v²| <= (2u+u²)v². Otherwise both magnitudes
-    # are bounded by floatmin. Sum before allowing cancellation between
-    # receivers. Cauchy-Schwarz bounds the squared momentum error.
-    u = Q(eps(T)) / 2
-    absolute = 3 * mass * Q(floatmin(T))^2
-    residual <= (2u + u^2) * kinetic + absolute / 2 ||
+    energy <= kinetic ||
         throw(ArgumentError("annular ion RF first work exceeds the velocity rounding bound"))
-    impulse <= mass * (2 * u^2 * kinetic + absolute) ||
+    required <= kinetic ||
         throw(ArgumentError("annular ion RF first momentum exceeds the velocity rounding bound"))
     return nothing
 end

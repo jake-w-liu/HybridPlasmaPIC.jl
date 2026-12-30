@@ -1096,6 +1096,35 @@ const JOINT = [
     check_restart(fresh, (st, species) -> step!(st, species, T(STEP)); refused)
 end
 
+@testset "First ion impulses draw on separate masses and one kinetic budget" for T in
+                                                                                 (Float32, Float64)
+    case = setup(HALVES...; T)
+    power, h = T(512), T(STEP)
+    heat = joint(case; ion_power = power, launch_energy = T(1.5) * h * power)
+    pe = T(Q(case.base.T[1]) / heat.ray.temperature)
+    run = plasma(case, [beams(case, 1, 1, 1 / 2, pe) for _ = 1:2], pe; ion_rf_heating = heat)
+    for _ = 1:2
+        step!(run..., h)
+    end
+    saved = H._checkpoint_state(run...)
+    a, b = saved.species
+    m = Q(a.m) * sum(Q, a.weight)
+    @test m == Q(b.m) * sum(Q, b.weight) > 0
+    @test all(r -> r.opening_work.ideal > 0, saved.ion_rf_phase.receivers)
+    # Choose even marker ticks below the pooled two-mass bound. The
+    # first edit exceeds the entire energy budget on one receiver.
+    # In the second, each receiver separately fits but the sum cannot.
+    tick = Q(a.m) * Q(a.weight[1])
+    bound = 2 * (Q(eps(T)) / 2)^2 * saved.last_report.before[1] + 6m * Q(floatmin(T))^2
+    impulse(scale) = tick * Q(T(scale * sqrt(Float64(m * bound)) / Float64(tick)))
+    dp, dq = impulse(1.25), impulse(0.75)
+    @test m * bound < dp^2 <= 2m * bound
+    @test dq^2 < m * bound < 2dq^2
+    edit(i, p) = put((p, Q(0), Q(0)), :ion_rf_phase, :receivers, i, :opening_work, :momentum)
+    message = "first momentum exceeds"
+    check_damage(run, message => (edit(1, dp) ∘ edit(2, 0)), message => (edit(1, dq) ∘ edit(2, dq)))
+end
+
 @testset "Resolved launch policies, release and continuation" begin
     pe = Float64(Q(HEAT[1]) / KELVIN)
     function fresh(deposition)

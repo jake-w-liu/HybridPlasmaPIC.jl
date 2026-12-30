@@ -1,0 +1,7 @@
+Counterexample 24 grid, parity, dose and pooled checks passed receiver ratio 1.5625
+Both receivers 24 sum of required energies / bound 1.125
+Counterexample 53 grid, parity, dose and pooled checks passed receiver ratio 1.5625
+Both receivers 53 sum of required energies / bound 1.125
+Rounding 11 feasible populations 80 worst ratio 0.17972686481332825
+Rounding 24 feasible populations 80 worst ratio 0.26561748226785437
+Rounding 53 feasible populations 80 worst ratio 0.43007476050561816

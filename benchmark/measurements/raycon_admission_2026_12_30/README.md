@@ -83,3 +83,40 @@ on the earlier reader. Follow the
 for its data, tests and timing runs. Pass the path of the earlier
 checkout and the data root to this directory's `validator.jl`. Run both
 Python verification scripts with Python 3.12, NumPy and SciPy.
+
+## First impulse for each ion population
+
+At step two the checkpoint retains the kinetic energy K immediately
+after the first release. Each receiver must have enough kinetic energy
+to account for its stored work W and for the rounding of its own
+velocities. Let M be that population's represented mass, P its net
+momentum change, H its ideal dose, u half the machine epsilon and
+A = 3 M floatmin(T)². Its required share of K is at least
+
+    max(W, (|W − H| − A/2)/(2u + u²), (|P|²/M − A)/(2u²)).
+
+The second term bounds the energy lost or gained by rounding. The
+third follows from Cauchy–Schwarz applied to the velocity residual
+of this population. The sum of these minima cannot exceed K.
+A receiver with no dose has zero stored work and impulse.
+
+The [two-population probe](joint_impulse.jl) moved one impulse to
+156.25% of its squared bound without changing any dose, the marker
+grid or the later kick. The [earlier reader](r811old.txt) accepted
+that record in both formats and precisions with zero accounting defect.
+The [revised reader](r813fixed.txt) rejected all four edits atomically
+and continued all four untouched records. The [registered tests](r813full.txt)
+passed 820 assertions, including two simultaneous edits which fit
+separately but need too much energy together.
+
+The [independent calculation](joint_impulse.py) shows how two impulses
+can together require 112.5% of the available budget. A [rounding
+check](joint_impulse.txt) covered 240 synthetic groups in three
+binary formats. These checks do not reconstruct the first state after
+more than two completed steps.
+
+Run the driver at the repository root under the Julia options above,
+with argument `prior` on the annular sources of `bb3ce1d8` or `fixed`
+with this change. The fixed test tree used `675a877f` with only the
+two affected files replaced. Use `python -B joint_impulse.py` in this
+directory for the exact arithmetic controls.

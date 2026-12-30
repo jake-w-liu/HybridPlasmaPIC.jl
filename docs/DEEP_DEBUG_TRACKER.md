@@ -3085,6 +3085,13 @@ raw and archived restarts and continuation. Serial CIC and TSC solve
 allocations fell by over 98% on the 3D cold sheet. PCS fell by 3.24%.
 Distributed and device measurements for this change remain separate.
 
+The [first ion impulse review](../benchmark/measurements/raycon_admission_2026_12_30/README.md#first-impulse-for-each-ion-population)
+reproduced four impossible two-receiver restarts with intact global
+accounting. Each release now charges its own mass and a shared
+kinetic budget. Raw and archive continuation and atomic failure
+passed in both precisions. The registered ion and Raycon suites
+passed 820 checks.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
