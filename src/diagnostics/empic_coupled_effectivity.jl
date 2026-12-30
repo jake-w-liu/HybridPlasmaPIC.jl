@@ -287,6 +287,7 @@ function empic_error_effectivity(
     m = Int(refinements)
     _ec_acquire(schedule)
     try
+        species = _ec_members(es, species)
         meter = _ec_meter(schedule.phase.admission_control)
         _ec_ready(es, species, meter)
         ready_costs = _ec_costs(meter)

@@ -380,7 +380,12 @@ end
         list.reads = 0
         @test electromagnetic_diagnostics(st, list) == electromagnetic_diagnostics(st, ps)
         @test list.reads == 1
+        list.reads = 0
+        observed = empic_error_effectivity(st, list; refinements = 2)
+        @test list.reads == 1
+        @test observed == empic_error_effectivity(st, ps; refinements = 2)
         message = "population read failed"
+        check_rejected(() -> empic_error_effectivity(st, DelayedList(ps)), message, st, ps)
         check_rejected(() -> load_checkpoint!(other, delayed, path), message, destination...)
         load_checkpoint!(other, other.collection.owners, path)
         @test H._ec_identical(H._checkpoint_state(destination...), H._checkpoint_state(st, ps))
